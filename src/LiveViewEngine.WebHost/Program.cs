@@ -25,6 +25,8 @@ var tcpIngestOptions =
     builder.Configuration.GetSection("TcpIngest").Get<TcpIngestOptions>() ?? new TcpIngestOptions();
 var webSocketOutboundOptions =
     builder.Configuration.GetSection("WebSocketOutbound").Get<WebSocketOutboundOptions>() ?? new WebSocketOutboundOptions();
+var webSocketInboundOptions =
+    builder.Configuration.GetSection("WebSocketInbound").Get<WebSocketInboundOptions>() ?? new WebSocketInboundOptions();
 var otlpEndpoint =
     builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]
     ?? builder.Configuration["ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL"];
@@ -54,6 +56,7 @@ services.AddLiveViewEnginePublisher<WebSocketOutboundPublisher>();
 services.AddSingleton<WebSocketSessionManager>();
 services.AddSingleton(tcpIngestOptions);
 services.AddSingleton(webSocketOutboundOptions);
+services.AddSingleton(webSocketInboundOptions);
 services.AddSingleton<TcpIngestRequestDispatcher>();
 services.AddSingleton<TcpIngestConnectionHandler>();
 services.AddHostedService<TcpIngestListenerService>();

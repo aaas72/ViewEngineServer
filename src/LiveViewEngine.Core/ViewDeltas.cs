@@ -45,8 +45,19 @@ public sealed class EndOfSnapshotDelta : ViewDelta
 public sealed class SubscriptionRejectedDelta : ViewDelta
 {
     public required string CollectionId { get; init; }
-    public string Reason { get; init; } = "collection_not_found";
+    public string Reason { get; init; } = RejectionReasons.CollectionNotFound;
     public string? Message { get; init; }
+}
+
+// Stable machine-readable codes sent to clients in subscriptionRejected/updateRejected.
+public static class RejectionReasons
+{
+    public const string CollectionNotFound = "collection_not_found";
+    public const string SubscriptionNotFound = "subscription_not_found";
+    public const string InvalidRequest = "invalid_request";
+    public const string SortingNotEnabled = "sorting_not_enabled";
+    public const string FilteringNotEnabled = "filtering_not_enabled";
+    public const string InternalError = "internal_error";
 }
 
 public sealed class RowUpdateDelta : ViewDelta

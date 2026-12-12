@@ -11,13 +11,14 @@ shapes.
 
 ## Client to server
 
-All messages are JSON objects with a case-insensitive `type`. Unknown types, invalid JSON, and commands for
-subscription ids this connection doesn't own are ignored. Messages must fit in a single 16 KiB receive
-buffer.
+All messages are JSON objects with a case-insensitive `type`. Unknown or missing types, invalid JSON, and
+commands for subscription ids this connection doesn't own are ignored. A message may span several frames; the
+server closes the connection with `MessageTooBig` (1009) when one exceeds `WebSocketInbound:MaxMessageBytes`
+(64 KiB by default).
 
-Some invalid requests currently close the connection instead of producing a rejection message: an unknown
-name in `fields`, or `"type": null`. See
-[system-design.md § Known issues](system-design.md#known-issues).
+A request the server can attribute to a subscription but cannot carry out, such as an unknown name in
+`fields`, is answered with `subscriptionRejected` or `updateRejected` and the connection stays open. See
+[subscription-design.md](subscription-design.md) for which of the two applies.
 
 ### `subscribe`
 

@@ -184,9 +184,37 @@ public sealed class CollectionRuntime : IDisposable
             }];
         }
 
-        var selectedFieldIndexes = command.View.Fields is { Count: 0 }
-            ? [CollectionSchema.PrimaryKeyIndex]
-            : ResolveVisibleFieldIndexes(command.View);
+        foreach (var filter in effectiveFilters)
+        {
+            // Filters come straight from client JSON, so a missing or blank field name is possible. FilterSet.Create
+            // would skip such a filter and serve an unfiltered view, so refuse it instead.
+            if (string.IsNullOrWhiteSpace(filter.FieldName))
+            {
+                return [new SubscriptionRejectedDelta
+                {
+                    ViewId = subscriptionKey.ToString(),
+                    CollectionId = command.View.CollectionId,
+                    Reason = RejectionReasons.InvalidRequest,
+                    Message = "Every filter needs a field."
+                }];
+            }
+        }
+
+        int[] selectedFieldIndexes;
+        if (command.View.Fields is { Count: 0 })
+        {
+            selectedFieldIndexes = [CollectionSchema.PrimaryKeyIndex];
+        }
+        else if (!TryResolveVisibleFieldIndexes(command.View, out selectedFieldIndexes, out var unknownField))
+        {
+            return [new SubscriptionRejectedDelta
+            {
+                ViewId = subscriptionKey.ToString(),
+                CollectionId = command.View.CollectionId,
+                Reason = RejectionReasons.InvalidRequest,
+                Message = $"Unknown field '{unknownField}' for collection '{Collection.Schema.CollectionName}'."
+            }];
+        }
 
         if (_viewports.TryGetValue(subscriptionKey, out var existingViewport))
         {
@@ -243,8 +271,13 @@ public sealed class CollectionRuntime : IDisposable
     {
         if (!_viewports.TryGetValue(command.EffectiveSubscriptionKey, out var viewport))
         {
-            throw new InvalidOperationException(
-                $"Subscription '{command.EffectiveSubscriptionKey}' was not found.");
+            return [new SubscriptionRejectedDelta
+            {
+                ViewId = command.EffectiveSubscriptionKey.ToString(),
+                CollectionId = Collection.Schema.CollectionName,
+                Reason = RejectionReasons.SubscriptionNotFound,
+                Message = $"Subscription '{command.EffectiveSubscriptionKey}' was not found."
+            }];
         }
 
         if (!TryBuildUpdatedView(viewport.View, command, out var nextView))
@@ -394,7 +427,15 @@ public sealed class CollectionRuntime : IDisposable
             return [];
         }
 
-        if (!_viewports.Remove(command.EffectiveSubscriptionKey, out var viewport))
+        RemoveSubscription(command.EffectiveSubscriptionKey);
+        return [];
+    }
+
+    // Removes exactly one subscription. Unlike HandleUnsubscribe, SubscriptionId 0 is an ordinary id here, not
+    // "every subscription on the connection", so rolling back a failed subscription can't take its siblings with it.
+    public IReadOnlyList<ViewDelta> RemoveSubscription(SubscriptionKey key)
+    {
+        if (!_viewports.Remove(key, out var viewport))
         {
             return [];
         }
@@ -754,31 +795,33 @@ public sealed class CollectionRuntime : IDisposable
         }
     }
 
-    private int[] ResolveVisibleFieldIndexes(ViewDefinition view)
+    private bool TryResolveVisibleFieldIndexes(ViewDefinition view, out int[] indexes, out string? unknownField)
     {
+        unknownField = null;
         if (view.Fields is null || view.Fields.Count == 0)
         {
-            var all = new int[Collection.Schema.Fields.Count];
-            for (var i = 0; i < all.Length; i++) { all[i] = i; }
-            return all;
+            indexes = new int[Collection.Schema.Fields.Count];
+            for (var i = 0; i < indexes.Length; i++) { indexes[i] = i; }
+            return true;
         }
 
         var requestedFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var fieldName in view.Fields)
         {
-            int fieldIndex = Collection.Schema.GetFieldIndex(fieldName);
+            // Fields comes straight from client JSON, so a null entry is possible.
+            int fieldIndex = fieldName is null ? -1 : Collection.Schema.GetFieldIndex(fieldName);
             if (fieldIndex < 0)
             {
-                throw new ArgumentException(
-                    $"Unknown field '{fieldName}' for collection '{Collection.Schema.CollectionName}'.",
-                    nameof(view.Fields));
+                unknownField = fieldName;
+                indexes = [];
+                return false;
             }
 
             requestedFields.Add(Collection.Schema.Fields[fieldIndex].Name);
         }
 
         requestedFields.Add(Collection.Schema.Fields[CollectionSchema.PrimaryKeyIndex].Name);
-        var indexes = new int[requestedFields.Count];
+        indexes = new int[requestedFields.Count];
         var indexCount = 0;
         for (int i = 0; i < Collection.Schema.Fields.Count; i++)
         {
@@ -788,7 +831,7 @@ public sealed class CollectionRuntime : IDisposable
             }
         }
 
-        return indexes;
+        return true;
     }
 
     private IReadOnlyList<ViewDelta> BuildStreamingViewportDeltas(

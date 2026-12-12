@@ -25,17 +25,23 @@ public sealed class WebSocketOutboundPublisher(
         connection.StartDrain();
     }
 
-    public void Unregister(int connectionId)
+    // Stops accepting frames for the connection and returns a task that completes once the frames already queued
+    // have been sent (or the drain gave up). Await it before closing the socket: a close is a send, and a WebSocket
+    // allows only one send at a time.
+    public Task UnregisterAsync(int connectionId)
     {
-        if (_connections.TryRemove(connectionId, out var connection))
+        if (!_connections.TryRemove(connectionId, out var connection))
         {
-            lock (connection.Gate)
-            {
-                connection.Subscriptions.Clear();
-            }
-
-            connection.Complete();
+            return Task.CompletedTask;
         }
+
+        lock (connection.Gate)
+        {
+            connection.Subscriptions.Clear();
+        }
+
+        connection.Complete();
+        return connection.DrainTask;
     }
 
     public void ConfigureSubscription(

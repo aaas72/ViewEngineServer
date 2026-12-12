@@ -41,7 +41,7 @@ WebSocket edge:
 | [AR-02](#ar-02) | Compact encoder corrupts non-BMP characters (emoji) | Protocol | Medium | Reproduced | Done (#35) |
 | [AR-03](#ar-03) | Compact key-only projection (`fields: []`) drops rows | Protocol | Medium | Reproduced | Open (#41) |
 | [AR-04](#ar-04) | Duplicate collection create leaks a started runtime | Core | Medium | Code-read | Open (#42) |
-| [AR-05](#ar-05) | Invalid client input closes the WebSocket with no error | WebSocket | High | Reproduced | Open (#40) |
+| [AR-05](#ar-05) | Invalid client input closes the WebSocket with no error | WebSocket | High | Reproduced | Done (#64) |
 | [AR-06](#ar-06) | Unknown `fieldPresetId` is reported as accepted but no subscription exists | Core | Medium | Code-read | Open (#43) |
 | [AR-07](#ar-07) | Live deltas can precede `subscriptionAccepted` when `sendSnapshot:false` | WebSocket | Low | Code-read | Open (#47) |
 | [AR-08](#ar-08) | Schemas over 128 fields are accepted but unsupported | Core | Low | Code-read | Done (#36) |

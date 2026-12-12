@@ -61,7 +61,7 @@ public class WebSocketConnectionTests
     }
 
     // Covers the "expected, non-faulty teardown race" case called out in TryWrite's comment:
-    // WebSocketOutboundPublisher.Unregister() calls Complete() unconditionally, and a delta racing
+    // WebSocketOutboundPublisher.UnregisterAsync() calls Complete() unconditionally, and a delta racing
     // that teardown could still call TryWrite() afterwards - this must be silently ignored, not
     // treated as an overflow/fault, since the connection is just shutting down normally.
     [Fact]
@@ -115,7 +115,7 @@ public class WebSocketConnectionTests
         connection.TryWrite([2]);
         connection.StartDrain();
 
-        // Complete() mirrors WebSocketOutboundPublisher.Unregister(): no more writes will come, but
+        // Complete() mirrors WebSocketOutboundPublisher.UnregisterAsync(): no more writes will come, but
         // any already-buffered frames (the two written above) must still be flushed before the
         // drain loop ends.
         connection.Complete();

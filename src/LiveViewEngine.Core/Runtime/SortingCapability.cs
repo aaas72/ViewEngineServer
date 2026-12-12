@@ -17,7 +17,7 @@ public sealed class SortingCapability(bool enabled) : ISortingCapability
     {
         if (view.SortColumn is not null && !enabled)
         {
-            return ("sorting_not_enabled", "Server-side sorting is not enabled for this deployment.");
+            return (RejectionReasons.SortingNotEnabled, "Server-side sorting is not enabled for this deployment.");
         }
 
         return null;
