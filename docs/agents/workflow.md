@@ -7,8 +7,9 @@ task is; the issue holds what it is and every working note. Change the board onl
 
 ## Start of a session
 
-1. `scripts/board.sh list` shows open items; `scripts/board.sh next` shows the **frontier**: Todo items with
-   no open blocker and no assignee.
+1. The session-start hook has already put the board in context: work in flight with its last hand-off
+   note, then the top of the **frontier** (Todo items with no open blocker and no assignee, best first).
+   Resume in-flight work before starting anything new. `scripts/board.sh list` and `next` show the rest.
 2. Read the task: `gh issue view <n> --comments`. The latest comment is usually a hand-off note.
 
 ## Pick a path
@@ -25,7 +26,9 @@ Decide by the issue's triage label (see [triage-labels.md](triage-labels.md)):
 
 1. `scripts/board.sh start <n>`: assigns you and sets **In Progress**. Do it before the first commit.
 2. Branch, then `/implement #<n>`: `tdd` at the seams the issue names, `code-review` before committing.
-3. Open the PR with `Closes #<n>` in the body, then `scripts/board.sh review <n>`.
+3. Open the PR with `Closes #<n>` in the body. A hook on `gh pr create` moves those issues to **In Review**
+   and reports what it moved; if it says the PR closes nothing, fix the body and run
+   `scripts/board.sh review <n>`.
 
 ### Intent → spec → tickets
 
@@ -50,7 +53,7 @@ Decide by the issue's triage label (see [triage-labels.md](triage-labels.md)):
 | One task waits on another | `scripts/board.sh block <n> <blocker>` | |
 | Work starts | `scripts/board.sh start <n>` → **In Progress** | |
 | Session ends with the task unfinished | stays **In Progress** | Hand-off comment: what is done, what is next, open questions, branch name |
-| PR opened | `scripts/board.sh review <n>...` → **In Review**, for every issue the PR closes | `Closes #<n>` in the PR body; in the same PR, set the review's Status cell to `Done (#<PR>)` and the intent's Status to `Done` |
+| PR opened | **In Review** for every issue the PR closes, set by the `gh pr create` hook | `Closes #<n>` in the PR body; in the same PR, set the review's Status cell to `Done (#<PR>)` and the intent's Status to `Done` |
 | Review asks for changes | stays **In Review** while you push fixes to the same PR | |
 | PR merged | **Done** via `scripts/board.sh sync` | GitHub closes the issue from `Closes #<n>` |
 | PR closed unmerged | `scripts/board.sh status <n> "In Progress"`, or `Todo` and unassign if the work is abandoned | Comment why on the issue |

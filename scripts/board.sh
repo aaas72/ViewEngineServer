@@ -3,7 +3,7 @@
 # See docs/agents/issue-tracker.md for when each command is used.
 #
 #   scripts/board.sh list [all]           open items (or every item) with status, blockers and labels
-#   scripts/board.sh next                 the frontier: Todo items that are not blocked and not assigned
+#   scripts/board.sh next                 the frontier, best first: unblocked, unassigned Todo items by severity
 #   scripts/board.sh add <issue>...       put issues on the board; new items start in Todo
 #   scripts/board.sh status <issue> <s>   set Status to Todo | "In Progress" | "In Review" | Done (adds the item if missing)
 #   scripts/board.sh start <issue>        assign @me and set In Progress
@@ -70,11 +70,17 @@ case "$cmd" in
     b=$(blockers)
     assigned=$(gh issue list --repo "$REPO" --state open --limit 500 --json number,assignees \
       --jq '[.[] | select(.assignees|length > 0) | .number]')
+    # best first: severity, then ready-for-agent before anything that needs a human, then oldest
     items | jq -r --argjson b "$b" --argjson a "$assigned" '
-      .items[] | select(.content.type == "Issue" and .status == "Todo")
-      | select(($b[.content.number|tostring] // 0) == 0 and (.content.number as $n | $a | index($n) | not))
+      def sev: (.labels // []) as $l
+        | if $l | index("severity:high") then 0 elif $l | index("severity:medium") then 1
+          elif $l | index("severity:low") then 2 else 3 end;
+      def ready: if (.labels // []) | index("ready-for-agent") then 0 else 1 end;
+      [ .items[] | select(.content.type == "Issue" and .status == "Todo")
+        | select(($b[.content.number|tostring] // 0) == 0 and (.content.number as $n | $a | index($n) | not)) ]
+      | sort_by(sev, ready, .content.number)[]
       | [ "#\(.content.number)", .title, ((.labels // []) | join(",")) ] | @tsv' \
-      | sort -k1.2n | column -t -s$'\t'
+      | column -t -s$'\t'
     ;;
   add)
     [[ $# -gt 0 ]] || die "add <issue>..."
