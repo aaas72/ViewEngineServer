@@ -39,34 +39,34 @@ WebSocket edge:
 |---|---|---|---|---|---|
 | [AR-01](#ar-01) | Compact `A` frame has an extra token when no snapshot follows | Protocol | High | Reproduced | Done (#34) |
 | [AR-02](#ar-02) | Compact encoder corrupts non-BMP characters (emoji) | Protocol | Medium | Reproduced | Done (#35) |
-| [AR-03](#ar-03) | Compact key-only projection (`fields: []`) drops rows | Protocol | Medium | Reproduced | Open |
-| [AR-04](#ar-04) | Duplicate collection create leaks a started runtime | Core | Medium | Code-read | Open |
-| [AR-05](#ar-05) | Invalid client input closes the WebSocket with no error | WebSocket | High | Reproduced | Open |
-| [AR-06](#ar-06) | Unknown `fieldPresetId` is reported as accepted but no subscription exists | Core | Medium | Code-read | Open |
-| [AR-07](#ar-07) | Live deltas can precede `subscriptionAccepted` when `sendSnapshot:false` | WebSocket | Low | Code-read | Open |
+| [AR-03](#ar-03) | Compact key-only projection (`fields: []`) drops rows | Protocol | Medium | Reproduced | Open (#41) |
+| [AR-04](#ar-04) | Duplicate collection create leaks a started runtime | Core | Medium | Code-read | Open (#42) |
+| [AR-05](#ar-05) | Invalid client input closes the WebSocket with no error | WebSocket | High | Reproduced | Open (#40) |
+| [AR-06](#ar-06) | Unknown `fieldPresetId` is reported as accepted but no subscription exists | Core | Medium | Code-read | Open (#43) |
+| [AR-07](#ar-07) | Live deltas can precede `subscriptionAccepted` when `sendSnapshot:false` | WebSocket | Low | Code-read | Open (#47) |
 | [AR-08](#ar-08) | Schemas over 128 fields are accepted but unsupported | Core | Low | Code-read | Done (#36) |
-| [AR-09](#ar-09) | No memory bound for slow-but-progressing clients | Slow clients | High | Code-read | Open |
-| [AR-10](#ar-10) | Live-delta coalescer is effectively dead and would reorder positions if enabled | Slow clients | Medium | Code-read | Open |
-| [AR-11](#ar-11) | `FlushAsync` visits every connection after every mutation | Performance | Medium | Code-read | Open |
-| [AR-12](#ar-12) | Snapshot size is unbounded, built on the worker, and faults above queue capacity | Snapshots | High | Code-read | Open |
-| [AR-13](#ar-13) | Deltas are encoded once per subscriber, on the collection worker | Performance | Medium | Code-read | Open |
-| [AR-14](#ar-14) | One WebSocket message per row/delta | Performance | Low | Code-read | Open |
+| [AR-09](#ar-09) | No memory bound for slow-but-progressing clients | Slow clients | High | Code-read | Open (#56) |
+| [AR-10](#ar-10) | Live-delta coalescer is effectively dead and would reorder positions if enabled | Slow clients | Medium | Code-read | Open (#58) |
+| [AR-11](#ar-11) | `FlushAsync` visits every connection after every mutation | Performance | Medium | Code-read | Open (#59) |
+| [AR-12](#ar-12) | Snapshot size is unbounded, built on the worker, and faults above queue capacity | Snapshots | High | Code-read | Open (#57) |
+| [AR-13](#ar-13) | Deltas are encoded once per subscriber, on the collection worker | Performance | Medium | Code-read | Open (#44) |
+| [AR-14](#ar-14) | One WebSocket message per row/delta | Performance | Low | Code-read | Open (#48) |
 | [AR-15](#ar-15) | Redundant `rowUpdate` after `rowInsert`/`rowReplace` of the same row | Protocol | Low | Reproduced | Done (#37) |
-| [AR-16](#ar-16) | No metrics for outbound queues or slow-client disconnects | Observability | Medium | Code-read | Open |
-| [AR-17](#ar-17) | Two collection registries, and host code can reach non-thread-safe storage | Architecture | Low | Code-read | Open |
-| [AR-18](#ar-18) | TCP ingest: double queueing, `ACK` = queued, comparer mismatch | Ingest | Low | Code-read | Open |
-| [AR-19](#ar-19) | HTTP ingest has no backpressure (unbounded worker queue) | Ingest | Low | Code-read | Open |
-| [AR-20](#ar-20) | Snapshot enumeration does an `O(log n)` lookup per row | Performance | Low | Code-read | Open |
-| [AR-21](#ar-21) | Allocating/noisy logging on the snapshot path | Performance | Low | Code-read | Open |
-| [AR-22](#ar-22) | OpenTelemetry packages have known vulnerabilities | Dependencies | Medium | Reproduced | Open |
-| [AR-23](#ar-23) | Dead code | Maintainability | Low | Code-read | Open |
-| [AR-24](#ar-24) | Naming inconsistencies | Maintainability | Low | Code-read | Open |
-| [AR-25](#ar-25) | Compact `P` partial flag is ambiguous | Protocol | Low | Code-read | Open |
+| [AR-16](#ar-16) | No metrics for outbound queues or slow-client disconnects | Observability | Medium | Code-read | Open (#45) |
+| [AR-17](#ar-17) | Two collection registries, and host code can reach non-thread-safe storage | Architecture | Low | Code-read | Open (#49) |
+| [AR-18](#ar-18) | TCP ingest: double queueing, `ACK` = queued, comparer mismatch | Ingest | Low | Code-read | Open (#50) |
+| [AR-19](#ar-19) | HTTP ingest has no backpressure (unbounded worker queue) | Ingest | Low | Code-read | Open (#51) |
+| [AR-20](#ar-20) | Snapshot enumeration does an `O(log n)` lookup per row | Performance | Low | Code-read | Open (#52) |
+| [AR-21](#ar-21) | Allocating/noisy logging on the snapshot path | Performance | Low | Code-read | Open (#53) |
+| [AR-22](#ar-22) | OpenTelemetry packages have known vulnerabilities | Dependencies | Medium | Reproduced | Open (#46) |
+| [AR-23](#ar-23) | Dead code | Maintainability | Low | Code-read | Open (#54) |
+| [AR-24](#ar-24) | Naming inconsistencies | Maintainability | Low | Code-read | Open (#55) |
+| [AR-25](#ar-25) | Compact `P` partial flag is ambiguous | Protocol | Low | Code-read | Open (#60) |
 
 ## Dependencies
 
 Edges between findings, drawn from the finding bodies and *Suggested order* below. Maintained after
-publication, and read by `scripts/backlog.py` to work out what is ready. `needs` means blocked until the
+publication, and mirrored as native issue dependencies on the board. `needs` means blocked until the
 target is resolved; a bare ID refers to this review, a dated one to another.
 
 | From | Edge | To | Note |

@@ -4,6 +4,7 @@
 - **Date:** 2026-11-19
 - **Findings:** none (process change). Corrects the status of 2026-09-12 AR-15.
 - **PRs:** #38
+- **Superseded by:** [2026-12-12-project-board-workflow](../2026-12-12-project-board-workflow/intent.md)
 
 ## Problem
 
