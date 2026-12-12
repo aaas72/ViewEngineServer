@@ -383,11 +383,7 @@ public sealed class WebSocketSessionManager
                     PageSize = inbound.PageSize,
                     SortColumn = inbound.SortColumn,
                     SortAscending = inbound.SortAscending,
-                    Filters = inbound.Filters?.Select(f => new FilterSpec(
-                        f.Field,
-                        Enum.TryParse<FilterOperator>(f.Operator, ignoreCase: true, out var op)
-                            ? op : FilterOperator.Eq,
-                        f.Value)).ToList(),
+                    Filters = MapFilters(inbound.Filters),
                     Fields = inbound.Fields,
                     SnapshotMode = ResolveSnapshotMode(inbound, SnapshotMode.Delta)
                 }),
@@ -465,15 +461,19 @@ public sealed class WebSocketSessionManager
                 FilterPresetId = msg.FieldPresetId,
                 SortColumn = msg.SortColumn,
                 SortAscending = msg.SortAscending ?? true,
-                Filters = msg.Filters?.Select(f => new FilterSpec(
-                    f.Field,
-                    Enum.TryParse<FilterOperator>(f.Operator, ignoreCase: true, out var op)
-                        ? op : FilterOperator.Eq,
-                    f.Value)).ToList() ?? [],
+                Filters = MapFilters(msg.Filters) ?? [],
                 Fields = msg.Fields
             }
         };
     }
+
+    // Runs before the engine call's exception handler, so it must not throw on client JSON: a null entry
+    // ("filters":[null]) maps to a filter with no field, which the runtime rejects as invalid_request.
+    private static List<FilterSpec>? MapFilters(List<WsFilterDto?>? filters) =>
+        filters?.Select(static f => new FilterSpec(
+            f?.Field ?? string.Empty,
+            Enum.TryParse<FilterOperator>(f?.Operator, ignoreCase: true, out var op) ? op : FilterOperator.Eq,
+            f?.Value)).ToList();
 
     private static SnapshotMode ResolveSnapshotMode(WsInboundMessage msg, SnapshotMode defaultMode)
     {

@@ -179,6 +179,60 @@ public class ViewEngineIngestTests
         Assert.Equal(RejectionReasons.InvalidRequest, rejected.Reason);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task Subscribe_WithBlankFilterField_RejectsAsInvalidRequest(string fieldName)
+    {
+        var (engine, _, _) = CreateEngine();
+        await CreateTrades(engine);
+
+        var deltas = await engine.SubscribeAsync(new SubscribeCommand
+        {
+            ConnectionId = 1,
+            SubscriptionId = 1,
+            View = new ViewDefinition
+            {
+                CollectionId = "trades",
+                Filters = [new FilterSpec(fieldName, FilterOperator.Eq, "x")]
+            },
+            StartIndex = 0,
+            PageSize = 10
+        });
+
+        var rejected = Assert.IsType<SubscriptionRejectedDelta>(Assert.Single(deltas));
+        Assert.Equal(RejectionReasons.InvalidRequest, rejected.Reason);
+    }
+
+    [Fact]
+    public async Task UpdateView_WithBlankFilterField_RejectsAndKeepsSubscription()
+    {
+        var (engine, _, _) = CreateEngine();
+        await CreateTrades(engine);
+        await engine.SubscribeAsync(new SubscribeCommand
+        {
+            ConnectionId = 1,
+            SubscriptionId = 1,
+            View = new ViewDefinition { CollectionId = "trades" },
+            StartIndex = 0,
+            PageSize = 10
+        });
+
+        var deltas = await engine.SubscribeAsync(new UpdateViewCommand
+        {
+            ConnectionId = 1,
+            SubscriptionId = 1,
+            Filters = [new FilterSpec(string.Empty, FilterOperator.Eq, "x")]
+        });
+
+        var rejected = Assert.IsType<SubscriptionRejectedDelta>(Assert.Single(deltas));
+        Assert.Equal(RejectionReasons.InvalidRequest, rejected.Reason);
+
+        var followUp = await engine.SubscribeAsync(
+            new UpdateViewCommand { ConnectionId = 1, SubscriptionId = 1, StartIndex = 0 });
+        Assert.DoesNotContain(followUp, static d => d is SubscriptionRejectedDelta);
+    }
+
     [Fact]
     public async Task Subscribe_WithSameSubscriptionIdForDifferentCollection_Throws()
     {

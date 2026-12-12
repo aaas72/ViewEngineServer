@@ -599,6 +599,72 @@ public class WebSocketSessionManagerTests
         Assert.Equal("invalid_request", rejected.GetProperty("reason").GetString());
     }
 
+    [Theory]
+    [InlineData("[null]")]
+    [InlineData("[{\"operator\":\"eq\",\"value\":\"1\"}]")]
+    [InlineData("[{\"field\":\"\",\"operator\":\"eq\",\"value\":\"1\"}]")]
+    public async Task HandleConnectionAsync_SubscribeWithMissingFilterField_SendsInvalidRequestRejection_ConnectionStaysOpen(
+        string filters)
+    {
+        var (engine, _, _, manager) = CreateHost();
+        await CreateTradesAsync(engine);
+        var socket = new ScriptedWebSocket(
+            [
+                "{\"type\":\"subscribe\",\"collectionId\":\"trades\",\"filters\":" + filters + ",\"messageFormat\":\"json\"}",
+                "{\"type\":\"subscribe\",\"collectionId\":\"trades\",\"messageFormat\":\"json\"}"
+            ],
+            closeAfterSentCount: int.MaxValue);
+
+        var handleTask = manager.HandleConnectionAsync(socket, CancellationToken.None);
+        await socket.WaitForMessageTypeAsync("subscriptionAccepted");
+        socket.Close();
+        await handleTask;
+
+        var messages = ParseAll(socket);
+        var rejected = messages.Single(static m => m.GetProperty("type").GetString() == "subscriptionRejected");
+        Assert.Equal(1, rejected.GetProperty("subscriptionId").GetInt32());
+        Assert.Equal("invalid_request", rejected.GetProperty("reason").GetString());
+        var accepted = messages.Single(static m => m.GetProperty("type").GetString() == "subscriptionAccepted");
+        Assert.Equal(2, accepted.GetProperty("subscriptionId").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("[null]")]
+    [InlineData("[{\"operator\":\"eq\",\"value\":\"1\"}]")]
+    [InlineData("[{\"field\":\"\",\"operator\":\"eq\",\"value\":\"1\"}]")]
+    public async Task HandleConnectionAsync_UpdateViewWithMissingFilterField_SendsUpdateRejected_SubscriptionStaysLive(
+        string filters)
+    {
+        var (engine, _, _, manager) = CreateHost();
+        await CreateTradesAsync(engine);
+
+        var socket = new ScriptedWebSocket(
+            [
+                "{\"type\":\"subscribe\",\"collectionId\":\"trades\",\"messageFormat\":\"json\"}",
+                "{\"type\":\"updateview\",\"subscriptionId\":1,\"filters\":" + filters + ",\"messageFormat\":\"json\"}"
+            ],
+            closeAfterSentCount: int.MaxValue);
+
+        var handleTask = manager.HandleConnectionAsync(socket, CancellationToken.None);
+        await socket.WaitForMessageTypeAsync("updateRejected");
+
+        await engine.IngestAsync(new UpsertRowCommand
+        {
+            CollectionId = "trades",
+            Key = "t2",
+            Fields = new Dictionary<string, string?> { ["instrument"] = "MSFT" }
+        });
+        await socket.WaitForMessageTypeAsync("rowInsert");
+        socket.Close();
+        await handleTask;
+
+        var messages = ParseAll(socket);
+        var rejected = messages.Single(static m => m.GetProperty("type").GetString() == "updateRejected");
+        Assert.Equal(1, rejected.GetProperty("subscriptionId").GetInt32());
+        Assert.Equal("invalid_request", rejected.GetProperty("reason").GetString());
+        Assert.DoesNotContain(messages, static m => m.GetProperty("type").GetString() == "subscriptionRejected");
+    }
+
     [Fact]
     public async Task HandleConnectionAsync_NullType_IsIgnored_ConnectionStaysOpen()
     {

@@ -186,8 +186,9 @@ public sealed class CollectionRuntime : IDisposable
 
         foreach (var filter in effectiveFilters)
         {
-            // Filters come straight from client JSON, so a missing field name is possible.
-            if (filter.FieldName is null)
+            // Filters come straight from client JSON, so a missing or blank field name is possible. FilterSet.Create
+            // would skip such a filter and serve an unfiltered view, so refuse it instead.
+            if (string.IsNullOrWhiteSpace(filter.FieldName))
             {
                 return [new SubscriptionRejectedDelta
                 {
