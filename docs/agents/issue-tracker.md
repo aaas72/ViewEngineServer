@@ -5,16 +5,13 @@ sits on the Project board [View Engine Server](https://github.com/users/wolszews
 the `gh` CLI for issues and `scripts/board.sh` for the board. The lifecycle is in
 [workflow.md](workflow.md).
 
-The installed `gh` is 2.46, which predates `--parent` and `--add-sub-issue`; `scripts/board.sh` wraps the
-REST calls instead.
-
 ## Conventions
 
 - **Create an issue**: `gh issue create --title "..." --body "..." --label ...`, using a heredoc for
   multi-line bodies, then `scripts/board.sh add <n>`. An issue not on the board is invisible to the user.
 - **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`.
 - **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters. For status and blockers, `scripts/board.sh list`.
-- **Make an issue a sub-issue of a parent**: `scripts/board.sh sub <parent> <child>`.
+- **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or `scripts/board.sh sub <parent> <child>` afterwards.
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."`, then `scripts/board.sh status <number> Done`.

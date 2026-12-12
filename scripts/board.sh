@@ -111,7 +111,7 @@ case "$cmd" in
     ;;
   sub)
     need_num "${1:-}"; need_num "${2:-}"
-    gh api --method POST "repos/$REPO/issues/$1/sub_issues" -F sub_issue_id="$(db_id "$2")" >/dev/null
+    gh issue edit "$1" --repo "$REPO" --add-sub-issue "$2" >/dev/null
     echo "#$2 is a sub-issue of #$1"
     ;;
   sync)

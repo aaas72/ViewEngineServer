@@ -33,8 +33,7 @@ Agents keep that board true as a side effect of their normal workflow.
   the one unfiled observation became #61. The private board
   [View Engine Server](https://github.com/users/wolszewski/projects/1) holds all of them.
 - **One write path.** `scripts/board.sh` wraps every board and dependency change (add, status, start,
-  block, sub, sync, next). Agents need no GraphQL ids, and the installed `gh` 2.46, which lacks the
-  sub-issue flags, still works.
+  block, sub, sync, next). Agents need no GraphQL ids.
 - **Native dependencies replace the `## Dependencies` `needs` edges** as the live gate (5 edges). The
   review tables stay as the record. `resolves`/`related`/`duplicates` stay as text in each issue body.
 - **Matt Pocock's engineering skills** drive the work. `docs/agents/` holds the files they read: issue
