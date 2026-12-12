@@ -18,7 +18,7 @@ public sealed class TcpIngestRequestDispatcher(
     ILogger<TcpIngestRequestDispatcher> logger)
 {
     private readonly ConcurrentDictionary<string, CollectionIngestQueue> _collectionQueues =
-        new(StringComparer.OrdinalIgnoreCase);
+        new(StringComparer.Ordinal);
 
     public async Task<TcpResponseMessage?> DispatchAsync(TcpRequestMessage request, CancellationToken ct)
     {
