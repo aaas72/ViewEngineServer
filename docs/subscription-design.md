@@ -91,9 +91,19 @@ even though the server may still consider that subscription fully active.
   is created).
 - compact: `ERR|subscriptionId|reason|message`
 - JSON: `{"type":"subscriptionRejected","subscriptionId":...,"reason":"collection_not_found","message":"..."}`
-- `reason` is a stable machine-readable code: `collection_not_found`, `sorting_not_enabled`, or
-  `filtering_not_enabled`; `message` is a human-readable detail. New reason codes may be added over
-  time; clients should not assume this list is exhaustive.
+- `reason` is a stable machine-readable code; `message` is a human-readable detail. New reason codes may
+  be added over time; clients should not assume this list is exhaustive.
+
+  | Reason | Meaning |
+  |---|---|
+  | `collection_not_found` | `collectionId` names no collection. |
+  | `sorting_not_enabled` / `filtering_not_enabled` | The request uses a capability the deployment hasn't enabled. |
+  | `invalid_request` | The request is malformed, e.g. a name in `fields` that the collection doesn't have. |
+  | `subscription_not_found` | An `updateview`/`setviewport` names a subscription the engine no longer has. |
+  | `internal_error` | The server failed while processing the request. It drops the subscription; the connection stays open. |
+- an `updateview`/`setviewport` rejected with `subscription_not_found` or `internal_error` also gets
+  `subscriptionRejected`, not `updateRejected`: the subscription is gone, so the rejection is terminal and
+  the server forgets the subscription id.
 - clients must not send `updateview`/`setviewport` for a rejected subscription id; treat rejection as terminal
   for that subscription attempt and surface a clear failure state (e.g. "Subscription failed") with a way to retry/reconnect.
 - collection existence is checked exactly once, atomically, at the point the engine registers/dispatches the subscribe
@@ -106,7 +116,7 @@ even though the server may still consider that subscription fully active.
 ### Update rejection (non-terminal)
 
 - if `updateview`/`setviewport` requests a capability (`sortColumn`/`filters`) the deployment hasn't
-  enabled, the server rejects only the requested change - the subscription itself, and its previously
+  enabled, or is otherwise invalid (`invalid_request`), the server rejects only the requested change - the subscription itself, and its previously
   accepted view/viewport, remain fully active. The server continues delivering live deltas for that
   subscription exactly as before the rejected request.
 - compact: `UERR|subscriptionId|reason|message` - note the distinct `UERR` prefix, not `ERR`.

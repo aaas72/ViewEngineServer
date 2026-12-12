@@ -68,7 +68,7 @@ public sealed class FilteringCapability(bool enabled) : IFilteringCapability
     {
         if (effectiveFilters.Count > 0 && !enabled)
         {
-            return ("filtering_not_enabled", "Server-side filtering is not enabled for this deployment.");
+            return (RejectionReasons.FilteringNotEnabled, "Server-side filtering is not enabled for this deployment.");
         }
 
         return null;

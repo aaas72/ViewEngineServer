@@ -307,10 +307,7 @@ Remove each entry here when its fix ships.
 - **Duplicate collection creates leak a runtime.** `CollectionStore.TryCreateCollection` constructs a
   `CollectionRuntime`, which starts its worker, before `TryAdd`, and never disposes it when the name
   already exists. Producers that "create if missing" on every start leak one runtime per start.
-- **Some invalid requests close the WebSocket.** Exceptions from the engine (an unknown name in `fields`,
-  `updateview` on a subscription the engine no longer knows) and `"type": null` escape the receive loop.
-  The socket closes with no error frame.
 - **Unknown `fieldPresetId`.** The subscribe is acknowledged as accepted, with no snapshot, but no
-  subscription is created. A later `updateview` for it closes the connection.
+  subscription is created. A later `updateview` for it is rejected with `subscription_not_found`.
 - **Live deltas can precede `subscriptionAccepted`.** With `sendSnapshot: false` the subscription is never
   snapshot-active, so live deltas can reach the client first.

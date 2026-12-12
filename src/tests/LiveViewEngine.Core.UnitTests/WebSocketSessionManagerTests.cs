@@ -488,6 +488,279 @@ public class WebSocketSessionManagerTests
         Assert.Contains(messages, static m => m.GetProperty("type").GetString() == "rowInsert");
     }
 
+    [Fact]
+    public async Task HandleConnectionAsync_SubscribeWithUnknownField_SendsInvalidRequestRejection_ConnectionStaysOpen()
+    {
+        var (engine, store, publisher, manager) = CreateHost();
+        await CreateTradesAsync(engine);
+
+        var socket = new ScriptedWebSocket(
+            [
+                "{\"type\":\"subscribe\",\"collectionId\":\"trades\",\"fields\":[\"nope\"],\"messageFormat\":\"json\"}",
+                "{\"type\":\"subscribe\",\"collectionId\":\"trades\",\"messageFormat\":\"json\"}"
+            ],
+            closeAfterSentCount: int.MaxValue);
+
+        var handleTask = manager.HandleConnectionAsync(socket, CancellationToken.None);
+        await socket.WaitForMessageTypeAsync("subscriptionAccepted");
+        socket.Close();
+        await handleTask;
+
+        var messages = ParseAll(socket);
+        var rejected = messages.Single(static m => m.GetProperty("type").GetString() == "subscriptionRejected");
+        Assert.Equal(1, rejected.GetProperty("subscriptionId").GetInt32());
+        Assert.Equal("invalid_request", rejected.GetProperty("reason").GetString());
+        Assert.Contains("Unknown field 'nope'", rejected.GetProperty("message").GetString());
+
+        var accepted = messages.Single(static m => m.GetProperty("type").GetString() == "subscriptionAccepted");
+        Assert.Equal(2, accepted.GetProperty("subscriptionId").GetInt32());
+        Assert.Equal(WebSocketCloseStatus.NormalClosure, socket.ServerCloseStatus);
+    }
+
+    [Fact]
+    public async Task HandleConnectionAsync_UpdateViewWithUnknownField_SendsUpdateRejected_SubscriptionStaysLive()
+    {
+        var (engine, _, _, manager) = CreateHost();
+        await CreateTradesAsync(engine);
+
+        var socket = new ScriptedWebSocket(
+            [
+                "{\"type\":\"subscribe\",\"collectionId\":\"trades\",\"messageFormat\":\"json\"}",
+                "{\"type\":\"updateview\",\"subscriptionId\":1,\"fields\":[\"nope\"],\"messageFormat\":\"json\"}"
+            ],
+            closeAfterSentCount: int.MaxValue);
+
+        var handleTask = manager.HandleConnectionAsync(socket, CancellationToken.None);
+        await socket.WaitForMessageTypeAsync("updateRejected");
+
+        await engine.IngestAsync(new UpsertRowCommand
+        {
+            CollectionId = "trades",
+            Key = "t2",
+            Fields = new Dictionary<string, string?> { ["instrument"] = "MSFT" }
+        });
+        await socket.WaitForMessageTypeAsync("rowInsert");
+        socket.Close();
+        await handleTask;
+
+        var messages = ParseAll(socket);
+        var rejected = messages.Single(static m => m.GetProperty("type").GetString() == "updateRejected");
+        Assert.Equal(1, rejected.GetProperty("subscriptionId").GetInt32());
+        Assert.Equal("invalid_request", rejected.GetProperty("reason").GetString());
+        Assert.DoesNotContain(messages, static m => m.GetProperty("type").GetString() == "subscriptionRejected");
+        Assert.Contains(messages, static m => m.GetProperty("type").GetString() == "rowInsert");
+    }
+
+    [Fact]
+    public async Task HandleConnectionAsync_UpdateViewForSubscriptionEngineNoLongerKnows_SendsTerminalRejection()
+    {
+        var (engine, _, _, manager) = CreateHost();
+        await CreateTradesAsync(engine);
+
+        var socket = new ScriptedWebSocket(
+            ["{\"type\":\"subscribe\",\"collectionId\":\"trades\",\"messageFormat\":\"json\"}"],
+            closeAfterSentCount: int.MaxValue);
+
+        var handleTask = manager.HandleConnectionAsync(socket, CancellationToken.None);
+        await socket.WaitForMessageTypeAsync("eos");
+
+        // The engine drops the subscription behind the session's back.
+        await engine.SubscribeAsync(new UnsubscribeCommand { ConnectionId = 1, SubscriptionId = 1 });
+        socket.EnqueueInboundMessage(
+            "{\"type\":\"updateview\",\"subscriptionId\":1,\"startIndex\":0,\"pageSize\":10,\"messageFormat\":\"json\"}");
+        await socket.WaitForMessageTypeAsync("subscriptionRejected");
+
+        socket.EnqueueInboundMessage("{\"type\":\"subscribe\",\"collectionId\":\"trades\",\"messageFormat\":\"json\"}");
+        await socket.WaitForMessageCountAsync("subscriptionAccepted", 2);
+        socket.Close();
+        await handleTask;
+
+        var messages = ParseAll(socket);
+        var rejected = messages.Single(static m => m.GetProperty("type").GetString() == "subscriptionRejected");
+        Assert.Equal(1, rejected.GetProperty("subscriptionId").GetInt32());
+        Assert.Equal("subscription_not_found", rejected.GetProperty("reason").GetString());
+        Assert.DoesNotContain(messages, static m => m.GetProperty("type").GetString() == "updateRejected");
+        Assert.Equal(2, messages.Count(static m => m.GetProperty("type").GetString() == "subscriptionAccepted"));
+    }
+
+    [Fact]
+    public async Task HandleConnectionAsync_SubscribeWithNullFilterField_SendsInvalidRequestRejection()
+    {
+        var (engine, _, _, manager) = CreateHost();
+        await CreateTradesAsync(engine);
+        var socket = new ScriptedWebSocket([
+            "{\"type\":\"subscribe\",\"collectionId\":\"trades\",\"filters\":[{\"field\":null,\"operator\":\"eq\",\"value\":\"1\"}],\"messageFormat\":\"json\"}"
+        ]);
+
+        await manager.HandleConnectionAsync(socket, CancellationToken.None);
+
+        var rejected = ParseAll(socket).Single();
+        Assert.Equal("subscriptionRejected", rejected.GetProperty("type").GetString());
+        Assert.Equal("invalid_request", rejected.GetProperty("reason").GetString());
+    }
+
+    [Fact]
+    public async Task HandleConnectionAsync_NullType_IsIgnored_ConnectionStaysOpen()
+    {
+        var (_, _, _, manager) = CreateHost();
+        var socket = new ScriptedWebSocket([
+            "{\"type\":null}",
+            "{\"subscriptionId\":1}",
+            "{\"type\":\"subscribe\",\"collectionId\":\"trades\",\"messageFormat\":\"json\"}"
+        ]);
+
+        await manager.HandleConnectionAsync(socket, CancellationToken.None);
+
+        var rejected = ParseAll(socket).Single();
+        Assert.Equal("subscriptionRejected", rejected.GetProperty("type").GetString());
+        Assert.Equal("collection_not_found", rejected.GetProperty("reason").GetString());
+    }
+
+    [Theory]
+    [InlineData("subscribe")]
+    [InlineData("updateview")]
+    public async Task HandleConnectionAsync_EngineThrows_SendsTerminalInternalErrorRejection_ConnectionStaysOpen(
+        string failingType)
+    {
+        var metrics = new ViewEngineMetrics();
+        var store = new CollectionStore(metrics, new LiveViewEngineOptions { EagerIndexing = false });
+        var publisher = new WebSocketOutboundPublisher(
+            NullLogger<WebSocketOutboundPublisher>.Instance, new WebSocketOutboundOptions());
+        // Message 1 always succeeds; message 2 (the second subscribe, or the updateview) throws.
+        var engine = failingType == "subscribe"
+            ? new ThrowingOnceViewEngine(typeof(SubscribeCommand), occurrence: 2)
+            : new ThrowingOnceViewEngine(typeof(UpdateViewCommand), occurrence: 1);
+        var manager = new WebSocketSessionManager(
+            engine, store, publisher, NullLogger<WebSocketSessionManager>.Instance);
+
+        var socket = new ScriptedWebSocket(
+            [
+                "{\"type\":\"subscribe\",\"collectionId\":\"trades\",\"messageFormat\":\"json\"}",
+                $"{{\"type\":\"{failingType}\",\"subscriptionId\":1,\"collectionId\":\"trades\",\"messageFormat\":\"json\"}}",
+                "{\"type\":\"subscribe\",\"collectionId\":\"trades\",\"messageFormat\":\"json\"}"
+            ],
+            closeAfterSentCount: int.MaxValue);
+
+        var handleTask = manager.HandleConnectionAsync(socket, CancellationToken.None);
+        await socket.WaitForMessageTypeAsync("subscriptionRejected");
+        await socket.WaitForMessageCountAsync("subscriptionAccepted", 2);
+        socket.Close();
+        await handleTask;
+
+        // The engine rolls back a subscription whose work threw, so even a failed update is terminal.
+        var messages = ParseAll(socket);
+        var rejected = messages.Single(static m => m.GetProperty("type").GetString() == "subscriptionRejected");
+        Assert.Equal("internal_error", rejected.GetProperty("reason").GetString());
+        Assert.DoesNotContain(messages, static m => m.GetProperty("type").GetString() == "updateRejected");
+        Assert.DoesNotContain("boom", rejected.GetProperty("message").GetString());
+        Assert.Equal(WebSocketCloseStatus.NormalClosure, socket.ServerCloseStatus);
+    }
+
+    [Fact]
+    public async Task HandleConnectionAsync_FragmentedMessage_IsAssembledBeforeParsing()
+    {
+        var (_, _, _, manager) = CreateHost();
+        var socket = new ScriptedWebSocket([]);
+        socket.EnqueueInboundFragments(
+            "{\"type\":\"subsc",
+            "ribe\",\"collectionId\":\"tra",
+            "des\",\"messageFormat\":\"json\"}");
+
+        await manager.HandleConnectionAsync(socket, CancellationToken.None);
+
+        var rejected = ParseAll(socket).Single();
+        Assert.Equal("subscriptionRejected", rejected.GetProperty("type").GetString());
+        Assert.Contains("trades", rejected.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task HandleConnectionAsync_MessageLargerThanReceiveBuffer_IsAssembledBeforeParsing()
+    {
+        var (_, _, _, manager) = CreateHost();
+        var padding = new string('x', 40_000);
+        var socket = new ScriptedWebSocket([
+            $"{{\"type\":\"subscribe\",\"padding\":\"{padding}\",\"collectionId\":\"trades\",\"messageFormat\":\"json\"}}"
+        ]);
+
+        await manager.HandleConnectionAsync(socket, CancellationToken.None);
+
+        var rejected = ParseAll(socket).Single();
+        Assert.Equal("subscriptionRejected", rejected.GetProperty("type").GetString());
+        Assert.Contains("trades", rejected.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task HandleConnectionAsync_MessageOverConfiguredMaximum_ClosesWithMessageTooBig()
+    {
+        var (_, _, _, manager) = CreateHost(new WebSocketInboundOptions { MaxMessageBytes = 1024 });
+        var padding = new string('x', 2048);
+        var socket = new ScriptedWebSocket([
+            $"{{\"type\":\"subscribe\",\"padding\":\"{padding}\",\"collectionId\":\"trades\",\"messageFormat\":\"json\"}}",
+            "{\"type\":\"subscribe\",\"collectionId\":\"trades\",\"messageFormat\":\"json\"}"
+        ]);
+
+        await manager.HandleConnectionAsync(socket, CancellationToken.None);
+
+        Assert.Equal(WebSocketCloseStatus.MessageTooBig, socket.ServerCloseStatus);
+        Assert.Empty(socket.SentMessages);
+    }
+
+    private static (ViewEngine Engine, CollectionStore Store, WebSocketOutboundPublisher Publisher,
+        WebSocketSessionManager Manager) CreateHost(WebSocketInboundOptions? inboundOptions = null)
+    {
+        var metrics = new ViewEngineMetrics();
+        var store = new CollectionStore(metrics, new LiveViewEngineOptions { EagerIndexing = false });
+        var publisher = new WebSocketOutboundPublisher(
+            NullLogger<WebSocketOutboundPublisher>.Instance, new WebSocketOutboundOptions());
+        var engine = new ViewEngine(store, publisher, NullLogger<ViewEngine>.Instance, metrics);
+        var manager = new WebSocketSessionManager(
+            engine, store, publisher, NullLogger<WebSocketSessionManager>.Instance, inboundOptions);
+        return (engine, store, publisher, manager);
+    }
+
+    private static async Task CreateTradesAsync(ViewEngine engine)
+    {
+        await engine.IngestAsync(new CreateCollectionCommand
+        {
+            CollectionId = "trades",
+            Schema = new CollectionSchema("trades", ["instrument"], [ScalarFieldType.String])
+        });
+        await engine.IngestAsync(new UpsertRowCommand
+        {
+            CollectionId = "trades",
+            Key = "t1",
+            Fields = new Dictionary<string, string?> { ["instrument"] = "AAPL" }
+        });
+    }
+
+    private static JsonElement[] ParseAll(ScriptedWebSocket socket) =>
+        socket.SentMessages.Select(static m => JsonDocument.Parse(m).RootElement).ToArray();
+
+    private sealed class ThrowingOnceViewEngine(Type failOn, int occurrence) : IViewEngine
+    {
+        private int _seen;
+
+        public Task<IReadOnlyList<ViewDelta>> SubscribeAsync(SubscriptionCommand command, CancellationToken ct = default)
+        {
+            if (command.GetType() == failOn && Interlocked.Increment(ref _seen) == occurrence)
+            {
+                throw new InvalidOperationException("boom");
+            }
+
+            return Task.FromResult<IReadOnlyList<ViewDelta>>([]);
+        }
+
+        public Task<IReadOnlyList<ViewDelta>> SubscribeAsync(
+            SubscriptionCommand command, Action? onBeforeProcess, CancellationToken ct = default)
+        {
+            onBeforeProcess?.Invoke();
+            return SubscribeAsync(command, ct);
+        }
+
+        public Task<IngestResult> IngestAsync(IngestCommand command, CancellationToken ct = default) =>
+            Task.FromResult(IngestResult.Ok());
+    }
+
     private static bool ReadSnapshotActive(WebSocketOutboundPublisher publisher, int connectionId, int subscriptionId)
     {
         var connectionsField = typeof(WebSocketOutboundPublisher)
@@ -599,25 +872,43 @@ public class WebSocketSessionManagerTests
 
     private sealed class ScriptedWebSocket : WebSocket
     {
-        private readonly Queue<string> _inboundMessages;
+        private readonly Queue<(byte[] Data, bool EndOfMessage)> _inboundFrames = new();
         private readonly object _inboundLock = new();
         private readonly List<string> _sentMessages = [];
         private readonly int _closeAfterSentCount;
         private WebSocketState _state = WebSocketState.Open;
+        private byte[]? _currentFrame;
+        private bool _currentFrameEndsMessage;
+        private int _currentFrameOffset;
 
         public ScriptedWebSocket(IEnumerable<string> inboundMessages, int closeAfterSentCount = 1)
         {
-            _inboundMessages = new Queue<string>(inboundMessages);
+            foreach (var message in inboundMessages)
+            {
+                _inboundFrames.Enqueue((Encoding.UTF8.GetBytes(message), true));
+            }
+
             _closeAfterSentCount = closeAfterSentCount;
         }
+
+        public WebSocketCloseStatus? ServerCloseStatus { get; private set; }
 
         // Allows tests to feed additional inbound messages after the connection has already
         // started processing, e.g. to simulate a client resubscribing once server-side state changes.
         public void EnqueueInboundMessage(string message)
         {
+            EnqueueInboundFragments(message);
+        }
+
+        // Each fragment is delivered as its own frame; only the last one carries EndOfMessage.
+        public void EnqueueInboundFragments(params string[] fragments)
+        {
             lock (_inboundLock)
             {
-                _inboundMessages.Enqueue(message);
+                for (var i = 0; i < fragments.Length; i++)
+                {
+                    _inboundFrames.Enqueue((Encoding.UTF8.GetBytes(fragments[i]), i == fragments.Length - 1));
+                }
             }
         }
 
@@ -666,6 +957,24 @@ public class WebSocketSessionManagerTests
             }
         }
 
+        public async Task WaitForMessageCountAsync(string type, int count)
+        {
+            var timeoutAt = DateTime.UtcNow.AddSeconds(5);
+            while (DateTime.UtcNow < timeoutAt)
+            {
+                if (SentMessages.Count(m =>
+                    {
+                        try { return JsonDocument.Parse(m).RootElement.GetProperty("type").GetString() == type; }
+                        catch { return false; }
+                    }) >= count)
+                {
+                    return;
+                }
+
+                await Task.Delay(25);
+            }
+        }
+
         public override void Abort()
         {
             _state = WebSocketState.Aborted;
@@ -676,6 +985,7 @@ public class WebSocketSessionManagerTests
             string? statusDescription,
             CancellationToken cancellationToken)
         {
+            ServerCloseStatus ??= closeStatus;
             _state = WebSocketState.Closed;
             return Task.CompletedTask;
         }
@@ -685,6 +995,7 @@ public class WebSocketSessionManagerTests
             string? statusDescription,
             CancellationToken cancellationToken)
         {
+            ServerCloseStatus ??= closeStatus;
             _state = WebSocketState.CloseSent;
             return Task.CompletedTask;
         }
@@ -701,20 +1012,29 @@ public class WebSocketSessionManagerTests
             var timeoutAt = DateTime.UtcNow.AddSeconds(5);
             while (true)
             {
-                string? message = null;
                 lock (_inboundLock)
                 {
-                    if (_inboundMessages.Count > 0)
+                    if (_currentFrame is null && _inboundFrames.Count > 0)
                     {
-                        message = _inboundMessages.Dequeue();
+                        (_currentFrame, _currentFrameEndsMessage) = _inboundFrames.Dequeue();
+                        _currentFrameOffset = 0;
                     }
-                }
 
-                if (message is not null)
-                {
-                    var payload = Encoding.UTF8.GetBytes(message);
-                    Array.Copy(payload, 0, buffer.Array!, buffer.Offset, payload.Length);
-                    return new WebSocketReceiveResult(payload.Length, WebSocketMessageType.Text, true);
+                    if (_currentFrame is not null)
+                    {
+                        // Like a real socket, a frame larger than the caller's buffer arrives in pieces.
+                        var count = Math.Min(buffer.Count, _currentFrame.Length - _currentFrameOffset);
+                        Array.Copy(_currentFrame, _currentFrameOffset, buffer.Array!, buffer.Offset, count);
+                        _currentFrameOffset += count;
+                        var frameDone = _currentFrameOffset == _currentFrame.Length;
+                        var endOfMessage = frameDone && _currentFrameEndsMessage;
+                        if (frameDone)
+                        {
+                            _currentFrame = null;
+                        }
+
+                        return new WebSocketReceiveResult(count, WebSocketMessageType.Text, endOfMessage);
+                    }
                 }
 
                 if (_state == WebSocketState.CloseReceived ||

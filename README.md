@@ -306,6 +306,7 @@ The WebHost reads standard ASP.NET Core configuration (`appsettings.json`, envir
 | `LiveViewEngine:RequireExplicitCapabilities` | `false` | Reject `sortColumn`/`filters` unless the host called `AddSorting()`/`AddFiltering()`. |
 | `WebSocketOutbound:SendStallTimeout` | `00:00:30` | Disconnect a client when a single send makes no progress for this long. |
 | `WebSocketOutbound:OutboundQueueCapacity` | `2000000` | Safety cap on queued frames per connection. Exceeding it disconnects the client. |
+| `WebSocketInbound:MaxMessageBytes` | `65536` | Largest client message, across its frames. A larger one closes the connection with `MessageTooBig`. |
 | `TcpIngest:Enabled` | `true` | Enable the TCP ingest listener. |
 | `TcpIngest:ListenAddress` / `Port` | `127.0.0.1` / `6000` | TCP listen endpoint. |
 | `TcpIngest:CollectionQueueCapacity` | `100000` | Bounded per-collection TCP ingest queue. A full queue applies backpressure to producers. |

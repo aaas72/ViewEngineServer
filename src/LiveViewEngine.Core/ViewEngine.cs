@@ -215,7 +215,11 @@ public sealed class ViewEngine : IViewEngine, IDisposable
                 "A subscription cannot switch collections. Create a new subscription id instead.");
         }
 
-        var deltas = await subscribeRuntime.EnqueueAsync(new SubscribeRuntimeWork(subscribeRuntime, subscribe), ct);
+        var deltas = await EnqueueWithRollbackAsync(
+            subscribeRuntime,
+            subscriptionKey,
+            new SubscribeRuntimeWork(subscribeRuntime, subscribe),
+            ct);
         if (subscribeRuntime.ContainsSubscription(subscriptionKey))
         {
             _subscriptionRoutes[subscriptionKey] = subscribeCollectionId;
@@ -251,13 +255,53 @@ public sealed class ViewEngine : IViewEngine, IDisposable
         var collectionId = GetCollectionIdForSubscription(updateCommand);
         if (collectionId is null || !_collectionRuntimes.TryGetValue(collectionId, out var updateRuntime))
         {
-            throw new InvalidOperationException(
-                $"Subscription '{updateCommand.EffectiveSubscriptionKey}' was not found.");
+            return [new SubscriptionRejectedDelta
+            {
+                ViewId = updateCommand.EffectiveSubscriptionKey.ToString(),
+                CollectionId = collectionId ?? string.Empty,
+                Reason = RejectionReasons.SubscriptionNotFound,
+                Message = $"Subscription '{updateCommand.EffectiveSubscriptionKey}' was not found."
+            }];
         }
 
-        return await updateRuntime.EnqueueAsync(
+        return await EnqueueWithRollbackAsync(
+            updateRuntime,
+            updateCommand.EffectiveSubscriptionKey,
             new UpdateViewRuntimeWork(updateRuntime, updateCommand, onBeforeProcess),
             ct);
+    }
+
+    // A subscribe or view update that throws partway may leave its viewport half-registered, or already detached
+    // from its old view. Drop the subscription so nothing keeps propagating to it, then rethrow: callers report
+    // the failure as terminal.
+    private async Task<IReadOnlyList<ViewDelta>> EnqueueWithRollbackAsync(
+        CollectionRuntime runtime,
+        SubscriptionKey key,
+        RuntimeWorkItem<IReadOnlyList<ViewDelta>> work,
+        CancellationToken ct)
+    {
+        try
+        {
+            return await runtime.EnqueueAsync(work, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            try
+            {
+                await runtime.EnqueueAsync(
+                    new UnsubscribeRuntimeWork(
+                        runtime,
+                        new UnsubscribeCommand { ConnectionId = key.ConnectionId, SubscriptionId = key.SubscriptionId }),
+                    CancellationToken.None);
+            }
+            catch (Exception rollbackEx)
+            {
+                _logger.LogError(rollbackEx, "Failed to roll back subscription '{SubscriptionKey}'.", key);
+            }
+
+            _subscriptionRoutes.TryRemove(key, out _);
+            throw;
+        }
     }
 
     private async Task<IReadOnlyList<ViewDelta>> HandleUnknownSubscriptionCommandAsync(SubscriptionCommand command,

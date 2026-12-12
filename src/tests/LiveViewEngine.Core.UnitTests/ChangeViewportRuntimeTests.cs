@@ -123,19 +123,21 @@ public class UpdateViewRuntimeTests
     }
 
     [Fact]
-    public void UpdateView_WhenSubscriptionDoesNotExist_Throws()
+    public void UpdateView_WhenSubscriptionDoesNotExist_ReturnsSubscriptionNotFoundRejection()
     {
         var runtime = MakeRuntime(200);
 
-        var ex = Assert.Throws<InvalidOperationException>(() => runtime.HandleUpdateView(new UpdateViewCommand
+        var deltas = runtime.HandleUpdateView(new UpdateViewCommand
         {
             ConnectionId = 1,
             SubscriptionId = 1,
             StartIndex = 0,
             PageSize = 50
-        }));
+        });
 
-        Assert.Contains("was not found", ex.Message);
+        var rejected = Assert.IsType<SubscriptionRejectedDelta>(Assert.Single(deltas));
+        Assert.Equal(RejectionReasons.SubscriptionNotFound, rejected.Reason);
+        Assert.Contains("was not found", rejected.Message);
     }
 
     [Fact]
@@ -192,21 +194,43 @@ public class UpdateViewRuntimeTests
     }
 
     [Fact]
-    public void UpdateView_WhenProjectionContainsUnknownField_DoesNotDetachExistingSubscription()
+    public void UpdateView_WhenProjectionContainsUnknownField_RejectsAndKeepsExistingSubscription()
     {
         var runtime = MakeRuntime(10);
         Subscribe(runtime, 0, 5);
 
-        var ex = Assert.Throws<ArgumentException>(() => runtime.HandleUpdateView(new UpdateViewCommand
+        var deltas = runtime.HandleUpdateView(new UpdateViewCommand
         {
             ConnectionId = 1,
             SubscriptionId = 1,
             Fields = ["value", "missing-field"]
-        }));
+        });
 
-        Assert.Contains("Unknown field 'missing-field'", ex.Message);
+        var rejected = Assert.IsType<SubscriptionRejectedDelta>(Assert.Single(deltas));
+        Assert.Equal(RejectionReasons.InvalidRequest, rejected.Reason);
+        Assert.Contains("Unknown field 'missing-field'", rejected.Message);
         Assert.True(runtime.ContainsSubscription(new SubscriptionKey(1, 1)));
         Assert.Equal(1, runtime.ActiveSubscriptionCount);
+    }
+
+    [Fact]
+    public void Subscribe_WhenProjectionContainsNullField_RejectsWithoutCreatingSubscription()
+    {
+        var runtime = MakeRuntime(10);
+
+        var deltas = runtime.HandleSubscribe(new SubscribeCommand
+        {
+            ConnectionId = 1,
+            SubscriptionId = 1,
+            StartIndex = 0,
+            PageSize = 5,
+            View = new ViewDefinition { CollectionId = "trades", Fields = ["value", null!] }
+        });
+
+        var rejected = Assert.IsType<SubscriptionRejectedDelta>(Assert.Single(deltas));
+        Assert.Equal(RejectionReasons.InvalidRequest, rejected.Reason);
+        Assert.False(runtime.ContainsSubscription(new SubscriptionKey(1, 1)));
+        Assert.Equal(0, runtime.ActiveSubscriptionCount);
     }
 
     [Fact]

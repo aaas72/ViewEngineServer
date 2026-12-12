@@ -2,7 +2,7 @@ namespace ViewEngineServer.WebApp.WebSocket.Dto;
 
 public sealed class WsInboundMessage
 {
-    public string Type { get; set; } = string.Empty;
+    public string? Type { get; set; }
     public int? SubscriptionId { get; set; }
 
     public string? CollectionId { get; set; }

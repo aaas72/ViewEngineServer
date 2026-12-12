@@ -133,6 +133,53 @@ public class ViewEngineIngestTests
     }
 
     [Fact]
+    public async Task UpdateView_WhenRuntimeWorkThrows_RollsBackSubscriptionAndRethrows()
+    {
+        var (engine, _, _) = CreateEngine();
+        await CreateTrades(engine);
+        await engine.SubscribeAsync(new SubscribeCommand
+        {
+            ConnectionId = 1,
+            SubscriptionId = 1,
+            View = new ViewDefinition { CollectionId = "trades" },
+            StartIndex = 0,
+            PageSize = 10
+        });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => engine.SubscribeAsync(
+            new UpdateViewCommand { ConnectionId = 1, SubscriptionId = 1, StartIndex = 5 },
+            () => throw new InvalidOperationException("boom")));
+
+        var deltas = await engine.SubscribeAsync(
+            new UpdateViewCommand { ConnectionId = 1, SubscriptionId = 1, StartIndex = 0 });
+        var rejected = Assert.IsType<SubscriptionRejectedDelta>(Assert.Single(deltas));
+        Assert.Equal(RejectionReasons.SubscriptionNotFound, rejected.Reason);
+    }
+
+    [Fact]
+    public async Task Subscribe_WithNullFilterField_RejectsAsInvalidRequest()
+    {
+        var (engine, _, _) = CreateEngine();
+        await CreateTrades(engine);
+
+        var deltas = await engine.SubscribeAsync(new SubscribeCommand
+        {
+            ConnectionId = 1,
+            SubscriptionId = 1,
+            View = new ViewDefinition
+            {
+                CollectionId = "trades",
+                Filters = [new FilterSpec(null!, FilterOperator.Eq, "x")]
+            },
+            StartIndex = 0,
+            PageSize = 10
+        });
+
+        var rejected = Assert.IsType<SubscriptionRejectedDelta>(Assert.Single(deltas));
+        Assert.Equal(RejectionReasons.InvalidRequest, rejected.Reason);
+    }
+
+    [Fact]
     public async Task Subscribe_WithSameSubscriptionIdForDifferentCollection_Throws()
     {
         var (engine, _, _) = CreateEngine();
