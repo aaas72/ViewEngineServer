@@ -771,6 +771,29 @@ public class WebSocketSessionManagerTests
         Assert.Empty(socket.SentMessages);
     }
 
+    [Fact]
+    public async Task HandleConnectionAsync_MessageOverConfiguredMaximum_WithQueuedFrames_DrainsThenClosesWithoutAbort()
+    {
+        var (engine, _, _, manager) = CreateHost(new WebSocketInboundOptions { MaxMessageBytes = 1024 });
+        await CreateTradesAsync(engine);
+        var padding = new string('x', 2048);
+        var socket = new ScriptedWebSocket(
+            [
+                "{\"type\":\"subscribe\",\"collectionId\":\"trades\",\"messageFormat\":\"json\"}",
+                $"{{\"type\":\"subscribe\",\"padding\":\"{padding}\",\"collectionId\":\"trades\",\"messageFormat\":\"json\"}}"
+            ],
+            closeAfterSentCount: int.MaxValue) { SendDelay = TimeSpan.FromMilliseconds(50) };
+
+        await manager.HandleConnectionAsync(socket, CancellationToken.None);
+
+        // The close is itself a send: it must wait for the frames already queued, not race them, and the drain
+        // must not mistake the intentional close for a dead socket and abort it.
+        Assert.Equal(WebSocketCloseStatus.MessageTooBig, socket.ServerCloseStatus);
+        Assert.False(socket.ClosedDuringSend);
+        Assert.False(socket.WasAborted);
+        Assert.Contains(ParseAll(socket), static m => m.GetProperty("type").GetString() == "eos");
+    }
+
     private static (ViewEngine Engine, CollectionStore Store, WebSocketOutboundPublisher Publisher,
         WebSocketSessionManager Manager) CreateHost(WebSocketInboundOptions? inboundOptions = null)
     {
@@ -959,6 +982,12 @@ public class WebSocketSessionManagerTests
 
         public WebSocketCloseStatus? ServerCloseStatus { get; private set; }
 
+        // Slows each outbound send so a test can catch the server closing or aborting while a send is in flight.
+        public TimeSpan SendDelay { get; init; }
+        public bool WasAborted { get; private set; }
+        public bool ClosedDuringSend { get; private set; }
+        private int _sendsInFlight;
+
         // Allows tests to feed additional inbound messages after the connection has already
         // started processing, e.g. to simulate a client resubscribing once server-side state changes.
         public void EnqueueInboundMessage(string message)
@@ -1043,6 +1072,7 @@ public class WebSocketSessionManagerTests
 
         public override void Abort()
         {
+            WasAborted = true;
             _state = WebSocketState.Aborted;
         }
 
@@ -1051,6 +1081,7 @@ public class WebSocketSessionManagerTests
             string? statusDescription,
             CancellationToken cancellationToken)
         {
+            ClosedDuringSend |= Volatile.Read(ref _sendsInFlight) > 0;
             ServerCloseStatus ??= closeStatus;
             _state = WebSocketState.Closed;
             return Task.CompletedTask;
@@ -1061,6 +1092,7 @@ public class WebSocketSessionManagerTests
             string? statusDescription,
             CancellationToken cancellationToken)
         {
+            ClosedDuringSend |= Volatile.Read(ref _sendsInFlight) > 0;
             ServerCloseStatus ??= closeStatus;
             _state = WebSocketState.CloseSent;
             return Task.CompletedTask;
@@ -1122,21 +1154,32 @@ public class WebSocketSessionManagerTests
             throw new NotSupportedException();
         }
 
-        public override Task SendAsync(
+        public override async Task SendAsync(
             ArraySegment<byte> buffer,
             WebSocketMessageType messageType,
             bool endOfMessage,
             CancellationToken cancellationToken)
         {
-            if (messageType == WebSocketMessageType.Text)
+            Interlocked.Increment(ref _sendsInFlight);
+            try
             {
-                lock (_sentMessages)
+                if (SendDelay > TimeSpan.Zero)
                 {
-                    _sentMessages.Add(Encoding.UTF8.GetString(buffer));
+                    await Task.Delay(SendDelay, cancellationToken);
+                }
+
+                if (messageType == WebSocketMessageType.Text)
+                {
+                    lock (_sentMessages)
+                    {
+                        _sentMessages.Add(Encoding.UTF8.GetString(buffer));
+                    }
                 }
             }
-
-            return Task.CompletedTask;
+            finally
+            {
+                Interlocked.Decrement(ref _sendsInFlight);
+            }
         }
 
         public override ValueTask SendAsync(

@@ -427,7 +427,15 @@ public sealed class CollectionRuntime : IDisposable
             return [];
         }
 
-        if (!_viewports.Remove(command.EffectiveSubscriptionKey, out var viewport))
+        RemoveSubscription(command.EffectiveSubscriptionKey);
+        return [];
+    }
+
+    // Removes exactly one subscription. Unlike HandleUnsubscribe, SubscriptionId 0 is an ordinary id here, not
+    // "every subscription on the connection", so rolling back a failed subscription can't take its siblings with it.
+    public IReadOnlyList<ViewDelta> RemoveSubscription(SubscriptionKey key)
+    {
+        if (!_viewports.Remove(key, out var viewport))
         {
             return [];
         }

@@ -288,11 +288,9 @@ public sealed class ViewEngine : IViewEngine, IDisposable
         {
             try
             {
-                await runtime.EnqueueAsync(
-                    new UnsubscribeRuntimeWork(
-                        runtime,
-                        new UnsubscribeCommand { ConnectionId = key.ConnectionId, SubscriptionId = key.SubscriptionId }),
-                    CancellationToken.None);
+                // Exact key: an UnsubscribeCommand with SubscriptionId 0 would remove every subscription on the
+                // connection.
+                await runtime.EnqueueAsync(new RemoveSubscriptionRuntimeWork(runtime, key), CancellationToken.None);
             }
             catch (Exception rollbackEx)
             {

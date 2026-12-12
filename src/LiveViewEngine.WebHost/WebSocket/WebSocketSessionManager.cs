@@ -43,6 +43,7 @@ public sealed class WebSocketSessionManager
         _publisher.Register(context.ConnectionId, socket);
         _logger.LogInformation("Client '{ConnectionId}' connected.", context.ConnectionId);
 
+        var messageTooBig = false;
         try
         {
             while (socket.State == WebSocketState.Open && !ct.IsCancellationRequested)
@@ -55,7 +56,8 @@ public sealed class WebSocketSessionManager
 
                 if (status == ReceiveStatus.TooBig)
                 {
-                    await CloseMessageTooBigAsync(socket, context);
+                    // Closed in the finally block, once the outbound drain has stopped.
+                    messageTooBig = true;
                     break;
                 }
 
@@ -85,11 +87,19 @@ public sealed class WebSocketSessionManager
         }
         finally
         {
-            _publisher.Unregister(context.ConnectionId);
+            var drained = _publisher.UnregisterAsync(context.ConnectionId);
             await _engine.SubscribeAsync(new UnsubscribeCommand { ConnectionId = context.ConnectionId },
                 CancellationToken.None);
 
-            if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+            // Let the frames already queued go out before the close frame, so the close never runs alongside a
+            // send and the drain never sees a closing socket and aborts it.
+            await drained;
+
+            if (messageTooBig)
+            {
+                await CloseMessageTooBigAsync(socket, context);
+            }
+            else if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
             {
                 try
                 {
