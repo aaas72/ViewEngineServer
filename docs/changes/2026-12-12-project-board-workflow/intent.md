@@ -4,7 +4,7 @@
 - **Date:** 2026-12-12
 - **Findings:** none (process change). Supersedes
   [2026-11-19-agent-backlog-index](../2026-11-19-agent-backlog-index/intent.md).
-- **PRs:** #
+- **PRs:** #62
 
 ## Problem
 
