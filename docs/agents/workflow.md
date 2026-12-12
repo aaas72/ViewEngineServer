@@ -25,7 +25,7 @@ Decide by the issue's triage label (see [triage-labels.md](triage-labels.md)):
 
 1. `scripts/board.sh start <n>`: assigns you and sets **In Progress**. Do it before the first commit.
 2. Branch, then `/implement #<n>`: `tdd` at the seams the issue names, `code-review` before committing.
-3. Open the PR with `Closes #<n>` in the body.
+3. Open the PR with `Closes #<n>` in the body, then `scripts/board.sh review <n>`.
 
 ### Intent → spec → tickets
 
@@ -50,8 +50,10 @@ Decide by the issue's triage label (see [triage-labels.md](triage-labels.md)):
 | One task waits on another | `scripts/board.sh block <n> <blocker>` | |
 | Work starts | `scripts/board.sh start <n>` → **In Progress** | |
 | Session ends with the task unfinished | stays **In Progress** | Hand-off comment: what is done, what is next, open questions, branch name |
-| PR opened | stays **In Progress** | `Closes #<n>` in the PR body; in the same PR, set the review's Status cell to `Done (#<PR>)` and the intent's Status to `Done` |
+| PR opened | `scripts/board.sh review <n>...` → **In Review**, for every issue the PR closes | `Closes #<n>` in the PR body; in the same PR, set the review's Status cell to `Done (#<PR>)` and the intent's Status to `Done` |
+| Review asks for changes | stays **In Review** while you push fixes to the same PR | |
 | PR merged | **Done** via `scripts/board.sh sync` | GitHub closes the issue from `Closes #<n>` |
+| PR closed unmerged | `scripts/board.sh status <n> "In Progress"`, or `Todo` and unassign if the work is abandoned | Comment why on the issue |
 | Dropped | **Done** | Add `wontfix` and close with the reason; a review finding gets `Won't fix (<reason>)` |
 
 End every session with `scripts/board.sh sync`: it moves closed issues to **Done** and adds any open issue

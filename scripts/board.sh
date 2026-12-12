@@ -5,8 +5,9 @@
 #   scripts/board.sh list [all]           open items (or every item) with status, blockers and labels
 #   scripts/board.sh next                 the frontier: Todo items that are not blocked and not assigned
 #   scripts/board.sh add <issue>...       put issues on the board; new items start in Todo
-#   scripts/board.sh status <issue> <s>   set Status to Todo | "In Progress" | Done (adds the item if missing)
+#   scripts/board.sh status <issue> <s>   set Status to Todo | "In Progress" | "In Review" | Done (adds the item if missing)
 #   scripts/board.sh start <issue>        assign @me and set In Progress
+#   scripts/board.sh review <issue>...    set In Review: every issue the just-opened PR closes
 #   scripts/board.sh block <issue> <by>   native "blocked by" edge: <issue> waits for <by>
 #   scripts/board.sh unblock <issue> <by> remove that edge
 #   scripts/board.sh sub <parent> <child> make <child> a native sub-issue of <parent>
@@ -88,6 +89,10 @@ case "$cmd" in
     gh issue edit "$1" --repo "$REPO" --add-assignee @me >/dev/null
     set_status "$1" "In Progress"
     ;;
+  review)
+    [[ $# -gt 0 ]] || die "review <issue>..."
+    for n in "$@"; do need_num "$n"; set_status "$n" "In Review"; done
+    ;;
   block|unblock)
     need_num "${1:-}"; need_num "${2:-}"
     if [[ $cmd == block ]]; then
@@ -114,5 +119,5 @@ case "$cmd" in
     done
     echo "board in sync"
     ;;
-  *) sed -n '2,15p' "$0"; exit 1 ;;
+  *) sed -n '2,16p' "$0"; exit 1 ;;
 esac
