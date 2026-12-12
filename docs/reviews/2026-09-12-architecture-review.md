@@ -58,7 +58,7 @@ WebSocket edge:
 | [AR-19](#ar-19) | HTTP ingest has no backpressure (unbounded worker queue) | Ingest | Low | Code-read | Open (#51) |
 | [AR-20](#ar-20) | Snapshot enumeration does an `O(log n)` lookup per row | Performance | Low | Code-read | Open (#52) |
 | [AR-21](#ar-21) | Allocating/noisy logging on the snapshot path | Performance | Low | Code-read | Open (#53) |
-| [AR-22](#ar-22) | OpenTelemetry packages have known vulnerabilities | Dependencies | Medium | Reproduced | Open (#46) |
+| [AR-22](#ar-22) | OpenTelemetry packages have known vulnerabilities | Dependencies | Medium | Reproduced | Done (#63) |
 | [AR-23](#ar-23) | Dead code | Maintainability | Low | Code-read | Open (#54) |
 | [AR-24](#ar-24) | Naming inconsistencies | Maintainability | Low | Code-read | Open (#55) |
 | [AR-25](#ar-25) | Compact `P` partial flag is ambiguous | Protocol | Low | Code-read | Open (#60) |
