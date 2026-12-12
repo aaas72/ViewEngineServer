@@ -6,9 +6,9 @@ one only points at it.
 
 Two things worth knowing before you start:
 
-- **[docs/backlog.md](docs/backlog.md)** lists every open finding across all reviews, split into ready
-  and blocked. Start there to pick up work. It is generated — run `python3 scripts/backlog.py` after
-  changing any Status cell, and `python3 scripts/backlog.py --check` to verify it is current.
+- **Tasks are GitHub issues on the [Project board](https://github.com/users/wolszewski/projects/1).**
+  `scripts/board.sh next` lists what can start now; [docs/agents/workflow.md](docs/agents/workflow.md) is
+  the lifecycle every task follows.
 - **[docs/system-design.md](docs/system-design.md)** is the architecture entry point. Wire formats are in
   [docs/websocket-protocol.md](docs/websocket-protocol.md) and
   [docs/tcp-ingestion-protocol.md](docs/tcp-ingestion-protocol.md).

@@ -27,6 +27,9 @@ Lifecycle:
 3. Implement against the acceptance criteria.
 4. Set `Status: Done` in the intent. Update the review's status column and the living docs.
 
+The intent records *why*; the spec issue that follows it (`/to-spec`) records *what to build*, and its
+tickets carry the work on the board. [../agents/workflow.md](../agents/workflow.md) has the full path.
+
 Intents stay in the repository as the record of why the code looks the way it does.
 
 ## `intent.md` template

@@ -45,7 +45,7 @@ is the same today and after the fix.
 
 ## Dependencies
 
-Maintained after publication, and read by `scripts/backlog.py`. A bare ID refers to this review.
+Maintained after publication, and mirrored as native issue dependencies on the board. A bare ID refers to this review.
 
 | From | Edge | To | Note |
 |---|---|---|---|
