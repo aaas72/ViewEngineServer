@@ -13,6 +13,10 @@ issues=$(gh pr view "$url" --json body --jq .body 2>/dev/null \
   | grep -oiE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?) +#[0-9]+' | grep -oE '[0-9]+$' | sort -un)
 
 if [[ -z $issues ]]; then
+  # Chores (docs/agents/workflow.md) have no issue by design.
+  gh pr view "$url" --json title --jq .title 2>/dev/null \
+    | grep -qE '^(chore|build|ci)(\([^)]*\))?!?:' && exit 0
+
   msg="PR $url closes no issue. Add 'Closes #<n>' to its body for each task it finishes, then run scripts/board.sh review <n>."
 else
   # shellcheck disable=SC2086
