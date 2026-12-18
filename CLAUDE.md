@@ -9,8 +9,8 @@ Guidance for Claude Code in this repository. Coding style and PR review rules li
 Every task lives as a GitHub issue on the Project board, and its status there stays true. Follow
 `docs/agents/workflow.md` whenever you pick up, create, start, pause or finish a task, and at the start and
 end of every session.
-Chores (dependency and tooling bumps, CI tweaks, typo fixes: no behaviour or contract change) skip the
-issue and go straight to a `chore:`/`build:`/`ci:` PR; see **Chores** in the workflow doc.
+Chores (dependency and tooling bumps, CI tweaks, workflow changes, typo fixes: no change to the product's
+behaviour or contracts) skip the issue and go straight to a `chore:`/`build:`/`ci:` PR; see **Chores** in the workflow doc.
 
 ## Agent skills
 
