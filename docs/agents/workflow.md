@@ -45,6 +45,15 @@ Decide by the issue's triage label (see [triage-labels.md](triage-labels.md)):
    branch. Each PR closes its tickets and the source issues it resolves. Close the spec when its last
    ticket closes.
 
+### Chores
+
+Dependency and tooling bumps, CI tweaks, workflow changes (`CLAUDE.md`, `docs/agents/`, `scripts/board.sh`,
+`scripts/hooks/`), typo fixes: anything with no change to the product's behaviour or contracts and nothing to
+decide. They get no issue and no board entry. Branch, commit with a `chore:`, `build:` or `ci:`
+conventional-commit message, and open a PR with the same type in its title and no `Closes` line. If a
+chore turns out to need a decision or touches product behaviour, it is a task: create the issue and take a path
+above.
+
 ## Keeping the board true
 
 | Event | Board | Issue and docs |
